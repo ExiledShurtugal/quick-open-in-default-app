@@ -1,5 +1,6 @@
 .vscode/**
 sample-reviews/**
+docs/**
 test/**
 .gitignore
 *.vsix
