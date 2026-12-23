@@ -174,6 +174,12 @@ function openInDefaultApp(targetPath) {
   child.on('error', (error) => {
     showError(`Could not start ${program}: ${error.message}`);
   });
+  child.on('exit', (code) => {
+    // explorer.exe ends with 1 even when it opened the path.
+    if (code && program !== 'explorer.exe') {
+      showError(`${program} could not open ${targetPath}`);
+    }
+  });
 }
 
 function openerFor(platform, targetPath) {

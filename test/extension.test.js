@@ -344,6 +344,18 @@ test('reports a program that does not start', async () => {
   assert.deepEqual(vs.errors, [`Could not start ${vs.started[0].program}: ENOENT`]);
 });
 
+for (const [platform, code, says] of [['linux', 3, true], ['linux', 0, false], ['darwin', 1, true], ['win32', 1, false]]) {
+  test(`exit code ${code} on ${platform} is ${says ? 'reported' : 'not a failure'}`, async (t) => {
+    save('a.png');
+    onPlatform(t, platform);
+    await follow('/open/a.png');
+
+    vs.started[0].child.emit('exit', code);
+
+    assert.deepEqual(vs.errors, says ? [`${vs.started[0].program} could not open ${path.join(root, 'a.png')}`] : []);
+  });
+}
+
 test('a "copy" link copies the picture and says so', async () => {
   save('a.png');
 

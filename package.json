@@ -10,6 +10,7 @@
   "enabledApiProposals": ["externalUriOpener"],
   "activationEvents": ["onOpenExternalUri:http"],
   "main": "./extension.js",
+  "extensionKind": ["ui"],
   "scripts": {
     "test": "node --test"
   },

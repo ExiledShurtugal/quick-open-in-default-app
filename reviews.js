@@ -15,13 +15,13 @@ async function findPictures(folder) {
     if (entry.isDirectory()) {
       pictures.push(...(await findPictures(entryPath).catch(skipUnreadable)));
     } else if (entry.isFile() && isPicture(entry.name)) {
-      pictures.push(...(await readPicture(entryPath).catch(skipUnreadable)));
+      pictures.push(...(await datePicture(entryPath).catch(skipUnreadable)));
     }
   }
   return pictures;
 }
 
-async function readPicture(picturePath) {
+async function datePicture(picturePath) {
   const { mtimeMs } = await fs.stat(picturePath);
   return [{ path: picturePath, savedAt: mtimeMs }];
 }

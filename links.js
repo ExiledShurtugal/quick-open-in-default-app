@@ -15,9 +15,13 @@ function readLink(uri, rootFolder) {
   }
   const root = path.resolve(rootFolder);
   const picture = path.resolve(root, picturePath);
-  // Only a drive root, such as D:\, already ends in a separator.
-  const isInsideRoot = picture.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
-  return isInsideRoot && isPicture(picture) ? { action, picture } : undefined;
+  return isInside(root, picture) && isPicture(picture) ? { action, picture } : undefined;
+}
+
+function isInside(folder, filePath) {
+  const relativePath = path.relative(folder, filePath);
+  // On Windows, the relative path to another drive is a full path.
+  return relativePath !== '' && relativePath.split(path.sep)[0] !== '..' && !path.isAbsolute(relativePath);
 }
 
 module.exports = { isOurLink, readLink };

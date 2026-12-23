@@ -32,6 +32,8 @@ Below the first level, a folder with no pictures of its own shares a line with t
 
 It finds `.png`, `.jpg`, `.jpeg`, `.gif` and `.webp`.
 
+In a WSL or SSH window it still lists the pictures on your own computer.
+
 ## Links in the Claude chat
 
 A link in the chat of the Claude Code extension can act on a picture directly:
