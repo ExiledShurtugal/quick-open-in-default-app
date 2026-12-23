@@ -8,6 +8,9 @@
   "enabledApiProposals": ["externalUriOpener"],
   "activationEvents": ["onOpenExternalUri:http"],
   "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true }
+  },
   "contributes": {
     "commands": [
       { "command": "quickOpenInDefaultApp.open", "title": "Quick Open in Default App" }
