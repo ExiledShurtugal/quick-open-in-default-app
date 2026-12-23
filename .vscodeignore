@@ -1,0 +1,4 @@
+.vscode/**
+sample-reviews/**
+.gitignore
+*.vsix
