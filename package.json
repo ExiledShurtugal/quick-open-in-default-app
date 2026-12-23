@@ -1,0 +1,25 @@
+{
+  "name": "quick-open-in-default-app",
+  "displayName": "Quick Open in Default App",
+  "description": "Open pictures and their folders in the default app, from a list.",
+  "version": "0.1.0",
+  "publisher": "shurtugal",
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "quickOpenInDefaultApp.open", "title": "Quick Open in Default App" }
+    ],
+    "configuration": {
+      "title": "Quick Open in Default App",
+      "properties": {
+        "quickOpenInDefaultApp.folder": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "The folder to look for pictures in, with every folder inside it. Use the full path."
+        }
+      }
+    }
+  }
+}

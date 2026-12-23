@@ -1,0 +1,96 @@
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const vscode = require('vscode');
+const { findReviews } = require('./reviews');
+
+function activate(context) {
+  const command = vscode.commands.registerCommand('quickOpenInDefaultApp.open', pickAndOpen);
+  context.subscriptions.push(command);
+}
+
+function readRootFolder() {
+  return vscode.workspace.getConfiguration('quickOpenInDefaultApp').get('folder');
+}
+
+async function pickAndOpen() {
+  const rootFolder = readRootFolder();
+  if (!rootFolder) {
+    await askForFolder();
+    return;
+  }
+
+  let reviews;
+  try {
+    reviews = await findReviews(rootFolder);
+  } catch (error) {
+    vscode.window.showErrorMessage(`Could not read ${rootFolder}: ${error.message}`);
+    return;
+  }
+  if (reviews.length === 0) {
+    vscode.window.showInformationMessage(`No pictures found in ${rootFolder}`);
+    return;
+  }
+
+  const picked = await vscode.window.showQuickPick(listItems(rootFolder, reviews), {
+    placeHolder: 'Pick a picture or a folder to open',
+    matchOnDescription: true,
+  });
+  if (picked) {
+    openInDefaultApp(picked.target);
+  }
+}
+
+async function askForFolder() {
+  const openSetting = 'Open Setting';
+  const answer = await vscode.window.showInformationMessage('Choose the folder to look for pictures in.', openSetting);
+  if (answer === openSetting) {
+    await vscode.commands.executeCommand('workbench.action.openSettings', 'quickOpenInDefaultApp.folder');
+  }
+}
+
+function listItems(rootFolder, reviews) {
+  const items = reviews.flatMap((review) => [
+    { label: `$(folder) ${review.name}`, description: review.detail, target: review.folder },
+    ...review.pictures.map((picture) => ({
+      label: `$(blank) ${picture}`,
+      description: pictureDescription(review, reviews),
+      target: path.join(review.folder, picture),
+    })),
+  ]);
+  const separator = { label: '', kind: vscode.QuickPickItemKind.Separator };
+  return [{ label: '$(folder) Open the main folder', target: rootFolder }, separator, ...items];
+}
+
+function pictureDescription(review, reviews) {
+  const sameName = reviews.filter(({ name }) => name === review.name);
+  return sameName.length > 1 ? `${review.name}  ${review.detail}` : review.name;
+}
+
+function openInDefaultApp(targetPath) {
+  // explorer.exe opens the Documents folder, with no error, when the path does not exist.
+  if (!fs.existsSync(targetPath)) {
+    vscode.window.showErrorMessage(`Not found: ${targetPath}`);
+    return;
+  }
+
+  const { program, args, options } = openerFor(process.platform, targetPath);
+  const child = spawn(program, args, { ...options, detached: true, stdio: 'ignore' });
+  child.on('error', (error) => {
+    vscode.window.showErrorMessage(`Could not start ${program}: ${error.message}`);
+  });
+}
+
+function openerFor(platform, targetPath) {
+  switch (platform) {
+    case 'win32':
+      // Node only quotes a path that has spaces, and explorer.exe separates its options with commas.
+      return { program: 'explorer.exe', args: [`"${targetPath}"`], options: { windowsVerbatimArguments: true } };
+    case 'darwin':
+      return { program: 'open', args: [targetPath] };
+    default:
+      return { program: 'xdg-open', args: [targetPath] };
+  }
+}
+
+module.exports = { activate };
