@@ -27,7 +27,6 @@ childProcess.execFile = (program, args, options, done) => {
 
 const vscode = {
   ExternalUriOpenerPriority: { None: 0, Preferred: 3 },
-  QuickPickItemKind: { Separator: -1 },
   commands: {
     registerCommand: (id, run) => { vs.commands[id] = run; },
     executeCommand: async (...call) => { vs.executed.push(call); },
@@ -39,7 +38,28 @@ const vscode = {
     },
     showErrorMessage: async (message) => { vs.errors.push(message); },
     showInformationMessage: async (message, ...buttons) => { vs.infos.push(message); return buttons.find((b) => b === vs.press); },
-    showQuickPick: async (items) => { vs.list = items; return vs.pick?.(items); },
+    createQuickPick: () => {
+      const on = {};
+      vs.list = {
+        text: '',
+        get value() { return this.text; },
+        set value(text) { this.text = text; on.change?.(); },
+        items: [],
+        activeItems: [],
+        selectedItems: [],
+        shown: false,
+        disposed: false,
+        onDidAccept: (run) => { on.accept = run; },
+        onDidChangeValue: (run) => { on.change = run; },
+        onDidHide: (run) => { on.hide = run; },
+        show() { this.shown = true; },
+        hide() { this.shown = false; on.hide(); },
+        dispose() { this.disposed = true; },
+        accept(item) { this.selectedItems = item ? [item] : []; on.accept?.(); },
+      };
+      if (vs.sortRefused) Object.defineProperty(vs.list, 'sortByLabel', { set() { throw new Error('sort refused'); } });
+      return vs.list;
+    },
   },
   workspace: {
     getConfiguration: (section) => ({ get: (key) => vs.settings[`${section}.${key}`] }),
@@ -70,10 +90,17 @@ function start() {
   return context;
 }
 
-function openList(pick) {
-  vs.pick = pick;
+function openList() {
   start();
   return vs.commands[openCommand]();
+}
+
+function labels() {
+  return vs.list.items.map((row) => row.label);
+}
+
+function rowNamed(name) {
+  return vs.list.items.find((row) => row.label.endsWith(` ${name}`));
 }
 
 function follow(linkPath) {
@@ -128,42 +155,109 @@ test('does not open the settings when the question is dismissed', async () => {
 test('says so when the folder cannot be read, or has no pictures', async () => {
   await openList();
   assert.deepEqual(vs.infos, [`No pictures found in ${root}`]);
+  assert.equal(vs.list.disposed, true);
 
   vs.settings[folderSetting] = path.join(root, 'missing');
   await openList();
   assert.match(vs.errors[0], /^Could not read .*missing: ENOENT/);
+  assert.equal(vs.list.disposed, true);
 });
 
-test('lists the main folder, then each review followed by its pictures', async () => {
-  save('TASK-1/2026-01-02/a.png');
-
+test('shows what matches while typing, in its own order, with the first match picked', async () => {
+  save('TASK-2/a.png', 'TASK-1/2026-01-02/before/a.png');
   await openList();
+  assert.deepEqual(labels(), ['$(folder-opened) Open the main folder', '$(blank) $(folder) TASK-1', '$(blank) $(folder) TASK-2']);
+  assert.equal(vs.list.activeItems[0], vs.list.items[1]);
 
-  const review = path.join(root, 'TASK-1', '2026-01-02');
-  assert.deepEqual(vs.list, [
-    { label: '$(folder) Open the main folder', target: root },
-    { label: '', kind: vscode.QuickPickItemKind.Separator },
-    { label: '$(folder) TASK-1', description: '2026-01-02', target: review },
-    { label: '$(blank) a.png', description: 'TASK-1', target: path.join(review, 'a.png') },
+  vs.list.value = 'before';
+
+  assert.deepEqual(labels(), [
+    '$(folder) TASK-1', '$(blank) $(folder) 2026-01-02', '$(blank) $(blank) $(folder) before', '$(blank) $(blank) $(blank) $(file-media) a.png',
   ]);
+  assert.deepEqual(vs.list.activeItems, [vs.list.items[2]]);
+  assert.ok(vs.list.items.every((row) => row.alwaysShow));
+  assert.equal(vs.list.sortByLabel, false);
 });
 
-test('tells apart the pictures of two reviews with the same name', async () => {
-  save('TASK-1/2026-01-02/a.png', 'TASK-1/2026-01-03/a.png');
+test('picking a folder goes into it, and picking the open folder opens it', async (t) => {
+  save('TASK-1/a.png', 'TASK-2/b.png');
+  onPlatform(t, 'linux');
+  await openList();
+
+  vs.list.accept(rowNamed('TASK-1'));
+
+  assert.equal(vs.list.value, `TASK-1${path.sep}`);
+  assert.deepEqual(labels(), ['$(folder-opened) TASK-1', '$(blank) $(file-media) a.png']);
+  assert.equal(vs.list.shown, true);
+  assert.deepEqual(vs.started, []);
+
+  vs.list.accept(vs.list.items[0]);
+
+  assert.equal(vs.list.shown, false);
+  assert.deepEqual(vs.started[0].args, [path.join(root, 'TASK-1')]);
+});
+
+test('still lists when VS Code refuses to keep the order', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  save('TASK-1/a.png');
+  vs.sortRefused = true;
 
   await openList();
 
-  const descriptions = vs.list.filter(({ label }) => label.includes('a.png')).map(({ description }) => description);
-  assert.deepEqual(descriptions.sort(), ['TASK-1  2026-01-02', 'TASK-1  2026-01-03']);
+  assert.equal(vs.list.items.length, 2);
+  assert.match(log.mock.calls[0].arguments[0], /can lose its order while typing\. sort refused/);
+});
+
+test('takes what is typed from the start, before the pictures are found', async () => {
+  save('TASK-1/a.png');
+
+  const opening = openList();
+
+  assert.equal(vs.list.shown, true);
+  assert.equal(vs.list.busy, true);
+  vs.list.value = 'task-1';
+  await opening;
+  assert.equal(vs.list.busy, false);
+  assert.deepEqual(labels(), ['$(folder-opened) TASK-1', '$(blank) $(file-media) a.png']);
+  vs.list.accept();
+  assert.equal(vs.list.shown, true);
+});
+
+test('reports a picture deleted while the list was open', async () => {
+  save('TASK-1/a.png');
+  await openList();
+  vs.list.value = 'a.png';
+  fs.rmSync(path.join(root, 'TASK-1', 'a.png'));
+
+  vs.list.accept(rowNamed('a.png'));
+
+  assert.deepEqual(vs.errors, [`Not found: ${path.join(root, 'TASK-1', 'a.png')}`]);
+  assert.deepEqual(vs.started, []);
+});
+
+test('opens the main folder with the separators of this system', async (t) => {
+  save('a.png');
+  onPlatform(t, 'linux');
+  vs.settings[folderSetting] = root.replaceAll(path.sep, '/');
+
+  await openList();
+  vs.list.accept(vs.list.items[0]);
+
+  assert.deepEqual(vs.started[0].args, [root]);
 });
 
 test('opens what was picked, and nothing when the list is dismissed', async () => {
   save('TASK-1/a.png');
 
   await openList();
+  vs.list.hide();
   assert.deepEqual(vs.started, []);
+  assert.equal(vs.list.disposed, true);
 
-  await openList((items) => items.at(-1));
+  await openList();
+  vs.list.value = 'a.png';
+  vs.list.accept(rowNamed('a.png'));
+  assert.equal(vs.list.disposed, true);
   assert.equal(vs.started.length, 1);
   assert.ok(vs.started[0].args[0].includes(path.join(root, 'TASK-1', 'a.png')));
 });
@@ -258,6 +352,14 @@ test('a "copy" link copies the picture and says so', async () => {
   assert.deepEqual(vs.copied, [path.join(root, 'a.png')]);
   assert.deepEqual(vs.infos, ['Copied a.png']);
   assert.deepEqual(vs.started, []);
+});
+
+test('the message about a finished copy never holds a link either', async () => {
+  save('[a](b).png');
+
+  await follow('/copy/[a](b).png');
+
+  assert.deepEqual(vs.infos, ['Copied [a] (b).png']);
 });
 
 test('refuses to copy a .webp picture', async () => {

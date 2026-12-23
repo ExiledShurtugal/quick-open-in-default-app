@@ -3,9 +3,9 @@ const path = require('path');
 
 const pictureExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.webp'];
 
-async function findReviews(rootFolder) {
-  const pictures = await findPictures(rootFolder);
-  return groupByReview(rootFolder, pictures).sort((a, b) => b.savedAt - a.savedAt);
+async function findFolders(rootFolder) {
+  const folders = groupByFolder(rootFolder, await findPictures(rootFolder));
+  return sortByReview(folders);
 }
 
 async function findPictures(folder) {
@@ -38,32 +38,36 @@ function isPicture(fileName) {
   return pictureExtensions.includes(path.extname(fileName).toLowerCase());
 }
 
-function groupByReview(rootFolder, pictures) {
-  const reviews = new Map();
+function groupByFolder(rootFolder, pictures) {
+  const folders = new Map();
   for (const picture of pictures) {
-    const folder = reviewFolderOf(rootFolder, picture.path);
-    if (!reviews.has(folder)) {
-      reviews.set(folder, { ...nameReview(rootFolder, folder), folder, pictures: [], savedAt: 0 });
+    const folderPath = path.dirname(picture.path);
+    if (!folders.has(folderPath)) {
+      const review = reviewFolderOf(rootFolder, folderPath);
+      folders.set(folderPath, { path: folderPath, review, pictures: [], savedAt: 0 });
     }
-    const review = reviews.get(folder);
-    review.pictures.push(path.relative(folder, picture.path));
-    review.savedAt = Math.max(review.savedAt, picture.savedAt);
+    const folder = folders.get(folderPath);
+    folder.pictures.push(path.basename(picture.path));
+    folder.savedAt = Math.max(folder.savedAt, picture.savedAt);
   }
-  return [...reviews.values()];
+  return [...folders.values()];
+}
+
+// By date alone, the "before" and "after" of one review would be separated by whatever was saved between them.
+function sortByReview(folders) {
+  const newest = new Map();
+  for (const { review, savedAt } of folders) {
+    newest.set(review, Math.max(newest.get(review) ?? 0, savedAt));
+  }
+  return folders.sort((a, b) => newest.get(b.review) - newest.get(a.review));
 }
 
 // A review is a folder whose name starts with a date, with everything inside it.
-// Without one, it is the folder the picture is in.
-function reviewFolderOf(rootFolder, picturePath) {
-  const pictureFolder = path.dirname(picturePath);
+// Without one, it is the folder the pictures are in.
+function reviewFolderOf(rootFolder, pictureFolder) {
   const folderNames = path.relative(rootFolder, pictureFolder).split(path.sep);
   const dated = folderNames.findIndex((name) => /^\d{4}-\d{2}-\d{2}/.test(name));
   return dated === -1 ? pictureFolder : path.join(rootFolder, ...folderNames.slice(0, dated + 1));
 }
 
-function nameReview(rootFolder, folder) {
-  const [name, ...rest] = path.relative(rootFolder, folder).split(path.sep);
-  return { name: name || path.basename(folder), detail: rest.at(-1) ?? '' };
-}
-
-module.exports = { findReviews, isPicture };
+module.exports = { findFolders, isPicture };

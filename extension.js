@@ -4,7 +4,8 @@ const path = require('path');
 const vscode = require('vscode');
 const { copyPicture } = require('./clipboard');
 const { isOurLink, readLink } = require('./links');
-const { findReviews } = require('./reviews');
+const { buildTree, listRows } = require('./list');
+const { findFolders } = require('./reviews');
 
 function activate(context) {
   context.subscriptions.push(vscode.commands.registerCommand('quickOpenInDefaultApp.open', pickAndOpen));
@@ -25,7 +26,8 @@ function registerLinkOpener() {
 }
 
 function readRootFolder() {
-  return vscode.workspace.getConfiguration('quickOpenInDefaultApp').get('folder');
+  const folder = vscode.workspace.getConfiguration('quickOpenInDefaultApp').get('folder');
+  return folder && path.resolve(folder);
 }
 
 async function followLink(uri) {
@@ -97,23 +99,57 @@ async function pickAndOpen() {
     return;
   }
 
-  let reviews;
+  // Shown before the search ends, so that what the user types meanwhile goes here and not into the open file.
+  const list = showEmptyList();
   try {
-    reviews = await findReviews(rootFolder);
+    const folders = await findFolders(rootFolder);
+    if (folders.length === 0) {
+      list.hide();
+      showInformation(`No pictures found in ${rootFolder}`);
+      return;
+    }
+    const tree = buildTree(rootFolder, folders);
+    showRows(list, tree);
+    list.onDidChangeValue(() => showRows(list, tree));
+    list.onDidAccept(() => pickRow(list, tree));
+    list.busy = false;
   } catch (error) {
+    list.hide();
     showError(`Could not read ${rootFolder}: ${error.message}`);
-    return;
   }
-  if (reviews.length === 0) {
-    showInformation(`No pictures found in ${rootFolder}`);
-    return;
-  }
+}
 
-  const picked = await vscode.window.showQuickPick(listItems(rootFolder, reviews), {
-    placeHolder: 'Pick a picture or a folder to open',
-    matchOnDescription: true,
-  });
-  if (picked) {
+function showEmptyList() {
+  const list = vscode.window.createQuickPick();
+  list.placeholder = 'Pick a picture or a folder to open';
+  list.busy = true;
+  keepRowOrder(list);
+  list.onDidHide(() => list.dispose());
+  list.show();
+  return list;
+}
+
+function keepRowOrder(list) {
+  try {
+    // Without it VS Code moves the rows that match to the top, away from their folder. It is experimental.
+    list.sortByLabel = false;
+  } catch (error) {
+    console.error(`Quick Open in Default App: the list can lose its order while typing. ${error.message}`);
+  }
+}
+
+function showRows(list, tree) {
+  // The rows already match the text, so VS Code must not filter them again.
+  list.items = listRows(tree, list.value).map((row) => ({ ...row, alwaysShow: true }));
+  list.activeItems = list.items.filter((row) => row.isMatch).slice(0, 1);
+}
+
+function pickRow(list, tree) {
+  const [picked] = list.selectedItems;
+  if (picked?.goTo) {
+    list.value = picked.goTo;
+  } else if (picked) {
+    list.hide();
     openInDefaultApp(picked.target);
   }
 }
@@ -124,24 +160,6 @@ async function askForFolder() {
   if (answer === openSetting) {
     await vscode.commands.executeCommand('workbench.action.openSettings', 'quickOpenInDefaultApp.folder');
   }
-}
-
-function listItems(rootFolder, reviews) {
-  const items = reviews.flatMap((review) => [
-    { label: `$(folder) ${review.name}`, description: review.detail, target: review.folder },
-    ...review.pictures.map((picture) => ({
-      label: `$(blank) ${picture}`,
-      description: pictureDescription(review, reviews),
-      target: path.join(review.folder, picture),
-    })),
-  ]);
-  const separator = { label: '', kind: vscode.QuickPickItemKind.Separator };
-  return [{ label: '$(folder) Open the main folder', target: rootFolder }, separator, ...items];
-}
-
-function pictureDescription(review, reviews) {
-  const sameName = reviews.filter(({ name }) => name === review.name);
-  return sameName.length > 1 ? `${review.name}  ${review.detail}` : review.name;
 }
 
 function openInDefaultApp(targetPath) {
