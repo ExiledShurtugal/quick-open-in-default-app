@@ -2,15 +2,73 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const vscode = require('vscode');
+const { copyPicture } = require('./clipboard');
+const { isOurLink, readLink } = require('./links');
 const { findReviews } = require('./reviews');
 
 function activate(context) {
-  const command = vscode.commands.registerCommand('quickOpenInDefaultApp.open', pickAndOpen);
-  context.subscriptions.push(command);
+  context.subscriptions.push(vscode.commands.registerCommand('quickOpenInDefaultApp.open', pickAndOpen));
+  try {
+    context.subscriptions.push(registerLinkOpener());
+  } catch (error) {
+    // VS Code refuses this experimental API unless --enable-proposed-api or argv.json allows it. The list works without it.
+    console.error(`Quick Open in Default App: links in the chat are off. ${error.message}`);
+  }
+}
+
+function registerLinkOpener() {
+  return vscode.window.registerExternalUriOpener('quickOpenInDefaultApp.links', {
+    canOpenExternalUri: (uri) =>
+      isOurLink(uri) ? vscode.ExternalUriOpenerPriority.Preferred : vscode.ExternalUriOpenerPriority.None,
+    openExternalUri: (resolvedUri, { sourceUri }) => followLink(sourceUri),
+  }, { schemes: ['http'], label: 'Open in the default app' });
 }
 
 function readRootFolder() {
   return vscode.workspace.getConfiguration('quickOpenInDefaultApp').get('folder');
+}
+
+async function followLink(uri) {
+  const rootFolder = readRootFolder();
+  if (!rootFolder) {
+    await askForFolder();
+    return;
+  }
+
+  const link = readLink(uri, rootFolder);
+  if (!link) {
+    vscode.window.showErrorMessage(`Cannot follow this link, it must point to a picture in ${rootFolder}: ${uri.path}`);
+    return;
+  }
+
+  switch (link.action) {
+    case 'open':
+      openInDefaultApp(link.picture);
+      break;
+    case 'folder':
+      openInDefaultApp(path.dirname(link.picture));
+      break;
+    case 'copy':
+      await copyToClipboard(link.picture);
+      break;
+  }
+}
+
+async function copyToClipboard(picture) {
+  if (!fs.existsSync(picture)) {
+    vscode.window.showErrorMessage(`File not found: ${picture}`);
+    return;
+  }
+  if (path.extname(picture).toLowerCase() === '.webp') {
+    vscode.window.showErrorMessage(`Cannot copy a .webp picture, only open it: ${picture}`);
+    return;
+  }
+  try {
+    await copyPicture(picture);
+    vscode.window.showInformationMessage(`Copied ${path.basename(picture)}`);
+  } catch (error) {
+    vscode.window.showErrorMessage(`Could not copy ${picture}: ${error.message}`);
+  }
 }
 
 async function pickAndOpen() {

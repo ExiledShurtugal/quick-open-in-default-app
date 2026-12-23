@@ -66,4 +66,4 @@ function nameReview(rootFolder, folder) {
   return { name: name || path.basename(folder), detail: rest.at(-1) ?? '' };
 }
 
-module.exports = { findReviews };
+module.exports = { findReviews, isPicture };
