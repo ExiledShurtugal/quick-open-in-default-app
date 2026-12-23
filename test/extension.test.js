@@ -38,6 +38,7 @@ const vscode = {
     },
     showErrorMessage: async (message) => { vs.errors.push(message); },
     showInformationMessage: async (message, ...buttons) => { vs.infos.push(message); return buttons.find((b) => b === vs.press); },
+    setStatusBarMessage: (text, hideAfterMs) => { vs.statuses.push({ text, hideAfterMs }); },
     createQuickPick: () => {
       const on = {};
       vs.list = {
@@ -72,7 +73,7 @@ const { activate } = require('../extension');
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'quick-open-'));
-  vs = { commands: {}, executed: [], errors: [], infos: [], started: [], copied: [], settings: { [folderSetting]: root } };
+  vs = { commands: {}, executed: [], errors: [], infos: [], statuses: [], started: [], copied: [], settings: { [folderSetting]: root } };
 });
 
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -356,22 +357,25 @@ for (const [platform, code, says] of [['linux', 3, true], ['linux', 0, false], [
   });
 }
 
-test('a "copy" link copies the picture and says so', async () => {
+test('a "copy" link copies the picture and says so for 3 seconds in the status bar', async () => {
   save('a.png');
 
   await follow('/copy/a.png');
 
   assert.deepEqual(vs.copied, [path.join(root, 'a.png')]);
-  assert.deepEqual(vs.infos, ['Copied a.png']);
+  assert.deepEqual(vs.statuses, [{ text: 'Copied a.png', hideAfterMs: 3000 }]);
+  assert.deepEqual(vs.infos, []);
   assert.deepEqual(vs.started, []);
 });
 
-test('the message about a finished copy never holds a link either', async () => {
-  save('[a](b).png');
+test('the message about a folder with no pictures never holds a link', async () => {
+  const folder = path.join(root, '[a](b)');
+  fs.mkdirSync(folder);
+  vs.settings[folderSetting] = folder;
 
-  await follow('/copy/[a](b).png');
+  await openList();
 
-  assert.deepEqual(vs.infos, ['Copied [a] (b).png']);
+  assert.deepEqual(vs.infos, [`No pictures found in ${path.join(root, '[a] (b)')}`]);
 });
 
 test('refuses to copy a .webp picture', async () => {
@@ -392,5 +396,5 @@ test('reports a failed copy with what PowerShell wrote, or the error when it wro
   await follow('/copy/a.png');
 
   assert.deepEqual(vs.errors.map((e) => e.split('a.png: ')[1]), ['clipboard busy', 'powershell.exe not found']);
-  assert.deepEqual(vs.infos, []);
+  assert.deepEqual(vs.statuses, []);
 });

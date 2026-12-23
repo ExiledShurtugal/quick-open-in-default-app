@@ -7,6 +7,8 @@ const { isOurLink, readLink } = require('./links');
 const { buildTree, listRows } = require('./list');
 const { findFolders } = require('./reviews');
 
+const COPIED_MESSAGE_MS = 3000;
+
 function activate(context) {
   context.subscriptions.push(vscode.commands.registerCommand('quickOpenInDefaultApp.open', pickAndOpen));
   try {
@@ -86,7 +88,8 @@ async function copyToClipboard(picture) {
   }
   try {
     await copyPicture(picture);
-    showInformation(`Copied ${path.basename(picture)}`);
+    // Not a notification: VS Code keeps those on the screen while its window is not the active one.
+    vscode.window.setStatusBarMessage(`Copied ${path.basename(picture)}`, COPIED_MESSAGE_MS);
   } catch (error) {
     showError(`Could not copy ${picture}: ${error.message}`);
   }
