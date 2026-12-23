@@ -37,7 +37,13 @@ async function followLink(uri) {
 
   const link = readLink(uri, rootFolder);
   if (!link) {
-    vscode.window.showErrorMessage(`Cannot follow this link, it must point to a picture in ${rootFolder}: ${uri.path}`);
+    showError(`Cannot follow this link, it must point to a picture in ${rootFolder}: ${uri.path}`);
+    return;
+  }
+
+  // The folder is opened by its path alone, so without this a link could name a program as the "folder" and run it.
+  if (!isFile(link.picture)) {
+    showError(`Not found: ${link.picture}`);
     return;
   }
 
@@ -54,20 +60,33 @@ async function followLink(uri) {
   }
 }
 
+function isFile(filePath) {
+  return fs.statSync(filePath, { throwIfNoEntry: false })?.isFile() ?? false;
+}
+
+function showError(message) {
+  vscode.window.showErrorMessage(withoutLinks(message));
+}
+
+function showInformation(message) {
+  vscode.window.showInformationMessage(withoutLinks(message));
+}
+
+// VS Code turns "[text](command:...)" in a message into a link that runs the command, and a path can hold that text.
+function withoutLinks(message) {
+  return message.replaceAll('](', '] (');
+}
+
 async function copyToClipboard(picture) {
-  if (!fs.existsSync(picture)) {
-    vscode.window.showErrorMessage(`File not found: ${picture}`);
-    return;
-  }
   if (path.extname(picture).toLowerCase() === '.webp') {
-    vscode.window.showErrorMessage(`Cannot copy a .webp picture, only open it: ${picture}`);
+    showError(`Cannot copy a .webp picture, only open it: ${picture}`);
     return;
   }
   try {
     await copyPicture(picture);
-    vscode.window.showInformationMessage(`Copied ${path.basename(picture)}`);
+    showInformation(`Copied ${path.basename(picture)}`);
   } catch (error) {
-    vscode.window.showErrorMessage(`Could not copy ${picture}: ${error.message}`);
+    showError(`Could not copy ${picture}: ${error.message}`);
   }
 }
 
@@ -82,11 +101,11 @@ async function pickAndOpen() {
   try {
     reviews = await findReviews(rootFolder);
   } catch (error) {
-    vscode.window.showErrorMessage(`Could not read ${rootFolder}: ${error.message}`);
+    showError(`Could not read ${rootFolder}: ${error.message}`);
     return;
   }
   if (reviews.length === 0) {
-    vscode.window.showInformationMessage(`No pictures found in ${rootFolder}`);
+    showInformation(`No pictures found in ${rootFolder}`);
     return;
   }
 
@@ -128,14 +147,14 @@ function pictureDescription(review, reviews) {
 function openInDefaultApp(targetPath) {
   // explorer.exe opens the Documents folder, with no error, when the path does not exist.
   if (!fs.existsSync(targetPath)) {
-    vscode.window.showErrorMessage(`Not found: ${targetPath}`);
+    showError(`Not found: ${targetPath}`);
     return;
   }
 
   const { program, args, options } = openerFor(process.platform, targetPath);
   const child = spawn(program, args, { ...options, detached: true, stdio: 'ignore' });
   child.on('error', (error) => {
-    vscode.window.showErrorMessage(`Could not start ${program}: ${error.message}`);
+    showError(`Could not start ${program}: ${error.message}`);
   });
 }
 

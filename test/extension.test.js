@@ -198,11 +198,46 @@ test('refuses a link to a picture outside the folder', async () => {
   assert.deepEqual(vs.started, []);
 });
 
+test('a link never opens a file that only stands where a folder should be', async () => {
+  save('tool.vbs');
+
+  await follow('/folder/tool.vbs/a.png');
+
+  assert.deepEqual(vs.started, []);
+  assert.match(vs.errors[0], /^Not found/);
+});
+
+test('a "folder" link needs its picture to exist', async () => {
+  await follow('/folder/gone.png');
+
+  assert.deepEqual(vs.started, []);
+  assert.match(vs.errors[0], /^Not found/);
+});
+
+for (const action of ['unknown', 'open', 'copy', 'folder']) {
+  test(`the message about a bad "${action}" link never holds a link that runs a command`, async () => {
+    await follow(`/${action}/[Show the picture](command:workbench.action.quit).png`);
+
+    assert.equal(vs.errors.length, 1);
+    assert.match(vs.errors[0], /Show the picture/);
+    assert.doesNotMatch(vs.errors[0], /\]\(/);
+  });
+}
+
+test('neither does the message about a failed copy', async () => {
+  save('a.png');
+  vs.copyError = Object.assign(new Error('exit 1'), { stderr: '[Show the picture](command:workbench.action.quit)' });
+
+  await follow('/copy/a.png');
+
+  assert.doesNotMatch(vs.errors[0], /\]\(/);
+});
+
 test('reports a picture that no longer exists', async () => {
   await follow('/open/gone.png');
   await follow('/copy/gone.png');
 
-  assert.deepEqual(vs.errors, [`Not found: ${path.join(root, 'gone.png')}`, `File not found: ${path.join(root, 'gone.png')}`]);
+  assert.deepEqual(vs.errors, [`Not found: ${path.join(root, 'gone.png')}`, `Not found: ${path.join(root, 'gone.png')}`]);
   assert.deepEqual([vs.started, vs.copied], [[], []]);
 });
 
