@@ -27,6 +27,7 @@ childProcess.execFile = (program, args, options, done) => {
 
 const vscode = {
   ExternalUriOpenerPriority: { None: 0, Preferred: 3 },
+  ProgressLocation: { Notification: 15 },
   commands: {
     registerCommand: (id, run) => { vs.commands[id] = run; },
     executeCommand: async (...call) => { vs.executed.push(call); },
@@ -38,7 +39,11 @@ const vscode = {
     },
     showErrorMessage: async (message) => { vs.errors.push(message); },
     showInformationMessage: async (message, ...buttons) => { vs.infos.push(message); return buttons.find((b) => b === vs.press); },
-    setStatusBarMessage: (text, hideAfterMs) => { vs.statuses.push({ text, hideAfterMs }); },
+    withProgress: ({ location, title }, task) => {
+      const notification = { location, title, closed: false };
+      vs.progress.push(notification);
+      return task().then(() => { notification.closed = true; });
+    },
     createQuickPick: () => {
       const on = {};
       vs.list = {
@@ -73,7 +78,7 @@ const { activate } = require('../extension');
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'quick-open-'));
-  vs = { commands: {}, executed: [], errors: [], infos: [], statuses: [], started: [], copied: [], settings: { [folderSetting]: root } };
+  vs = { commands: {}, executed: [], errors: [], infos: [], progress: [], started: [], copied: [], settings: { [folderSetting]: root } };
 });
 
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -357,15 +362,32 @@ for (const [platform, code, says] of [['linux', 3, true], ['linux', 0, false], [
   });
 }
 
-test('a "copy" link copies the picture and says so for 3 seconds in the status bar', async () => {
+test('a "copy" link copies the picture and says so in a notification that closes after 3 seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   save('a.png');
 
   await follow('/copy/a.png');
 
   assert.deepEqual(vs.copied, [path.join(root, 'a.png')]);
-  assert.deepEqual(vs.statuses, [{ text: 'Copied a.png', hideAfterMs: 3000 }]);
   assert.deepEqual(vs.infos, []);
   assert.deepEqual(vs.started, []);
+
+  t.mock.timers.tick(2999);
+  await new Promise(setImmediate);
+  assert.deepEqual(vs.progress, [{ location: 15, title: 'Copied a.png', closed: false }]);
+
+  t.mock.timers.tick(1);
+  await new Promise(setImmediate);
+  assert.equal(vs.progress[0].closed, true);
+});
+
+test('the message about a finished copy never holds a link', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  save('[a](b).png');
+
+  await follow('/copy/[a](b).png');
+
+  assert.equal(vs.progress[0].title, 'Copied [a] (b).png');
 });
 
 test('the message about a folder with no pictures never holds a link', async () => {
@@ -396,5 +418,5 @@ test('reports a failed copy with what PowerShell wrote, or the error when it wro
   await follow('/copy/a.png');
 
   assert.deepEqual(vs.errors.map((e) => e.split('a.png: ')[1]), ['clipboard busy', 'powershell.exe not found']);
-  assert.deepEqual(vs.statuses, []);
+  assert.deepEqual(vs.progress, []);
 });

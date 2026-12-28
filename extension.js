@@ -76,6 +76,14 @@ function showInformation(message) {
   vscode.window.showInformationMessage(withoutLinks(message));
 }
 
+// As progress, because VS Code keeps an ordinary notification on the screen while its window is not the active one.
+function showBriefly(message) {
+  vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: withoutLinks(message) },
+    () => new Promise((resolve) => setTimeout(resolve, COPIED_MESSAGE_MS)),
+  );
+}
+
 // VS Code turns "[text](command:...)" in a message into a link that runs the command, and a path can hold that text.
 function withoutLinks(message) {
   return message.replaceAll('](', '] (');
@@ -88,8 +96,7 @@ async function copyToClipboard(picture) {
   }
   try {
     await copyPicture(picture);
-    // Not a notification: VS Code keeps those on the screen while its window is not the active one.
-    vscode.window.setStatusBarMessage(`Copied ${path.basename(picture)}`, COPIED_MESSAGE_MS);
+    showBriefly(`Copied ${path.basename(picture)}`);
   } catch (error) {
     showError(`Could not copy ${picture}: ${error.message}`);
   }
