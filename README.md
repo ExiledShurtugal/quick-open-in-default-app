@@ -68,7 +68,7 @@ The list uses another one, `sortByLabel`, which needs no extra step. If VS Code 
 The extension is not on the Marketplace, which does not accept extensions that use experimental APIs. Build it with [Node.js](https://nodejs.org) 22 or later:
 
 ```
-npx @vscode/vsce package --skip-license
+npx @vscode/vsce package
 code --install-extension quick-open-in-default-app-0.1.0.vsix
 ```
 
@@ -82,3 +82,7 @@ There is nothing to install and no build step.
 - `npm test` runs the tests. They open nothing on the screen and leave your clipboard alone. The one that really copies a picture runs only on Windows.
 
 On Linux, opening uses `xdg-open`.
+
+## License
+
+[MIT](LICENSE)
