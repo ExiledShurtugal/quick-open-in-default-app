@@ -65,14 +65,12 @@ The list uses another one, `sortByLabel`, which needs no extra step. If VS Code 
 
 ## Install it
 
-The extension is not on the Marketplace, which does not accept extensions that use experimental APIs. Build it with [Node.js](https://nodejs.org) 22 or later:
+The extension is not on the Marketplace, which does not accept extensions that use experimental APIs. Install it from a file:
 
-```
-npx @vscode/vsce package
-code --install-extension quick-open-in-default-app-0.1.0.vsix
-```
+1. Download the `.vsix` file from the [latest release](https://github.com/ExiledShurtugal/quick-open-in-default-app/releases/latest).
+2. In VS Code, run **Extensions: Install from VSIX...** and pick that file.
 
-Do the same again after changing the code: the installed copy does not follow this folder.
+It does not update by itself. For a new version, do the same again.
 
 ## Work on it
 
@@ -82,6 +80,15 @@ There is nothing to install and no build step.
 - `npm test` runs the tests. They open nothing on the screen and leave your clipboard alone. The one that really copies a picture runs only on Windows.
 
 On Linux, opening uses `xdg-open`.
+
+To build the file yourself and install it, with [Node.js](https://nodejs.org) 22 or later:
+
+```
+npx @vscode/vsce package
+code --install-extension quick-open-in-default-app-0.1.0.vsix
+```
+
+Do the same again after changing the code: the installed copy does not follow this folder.
 
 ## License
 
