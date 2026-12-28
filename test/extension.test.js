@@ -21,7 +21,7 @@ childProcess.spawn = (program, args, options) => {
   return child;
 };
 childProcess.execFile = (program, args, options, done) => {
-  vs.copied.push(options.env.QUICK_OPEN_PICTURE);
+  vs.copied.push(options.env?.QUICK_OPEN_PICTURE ?? args.at(-1));
   done(vs.copyError, '', vs.copyError?.stderr ?? '');
 };
 
@@ -324,7 +324,8 @@ for (const action of ['unknown', 'open', 'copy', 'folder']) {
   });
 }
 
-test('neither does the message about a failed copy', async () => {
+test('neither does the message about a failed copy', async (t) => {
+  onPlatform(t, 'win32');
   save('a.png');
   vs.copyError = Object.assign(new Error('exit 1'), { stderr: '[Show the picture](command:workbench.action.quit)' });
 
@@ -362,26 +363,30 @@ for (const [platform, code, says] of [['linux', 3, true], ['linux', 0, false], [
   });
 }
 
-test('a "copy" link copies the picture and says so in a notification that closes after 3 seconds', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  save('a.png');
+for (const platform of ['win32', 'darwin']) {
+  test(`a "copy" link on ${platform} copies the picture and says so in a notification that closes after 3 seconds`, async (t) => {
+    onPlatform(t, platform);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    save('a.png');
 
-  await follow('/copy/a.png');
+    await follow('/copy/a.png');
 
-  assert.deepEqual(vs.copied, [path.join(root, 'a.png')]);
-  assert.deepEqual(vs.infos, []);
-  assert.deepEqual(vs.started, []);
+    assert.deepEqual(vs.copied, [path.join(root, 'a.png')]);
+    assert.deepEqual(vs.infos, []);
+    assert.deepEqual(vs.started, []);
 
-  t.mock.timers.tick(2999);
-  await new Promise(setImmediate);
-  assert.deepEqual(vs.progress, [{ location: 15, title: 'Copied a.png', closed: false }]);
+    t.mock.timers.tick(2999);
+    await new Promise(setImmediate);
+    assert.deepEqual(vs.progress, [{ location: 15, title: 'Copied a.png', closed: false }]);
 
-  t.mock.timers.tick(1);
-  await new Promise(setImmediate);
-  assert.equal(vs.progress[0].closed, true);
-});
+    t.mock.timers.tick(1);
+    await new Promise(setImmediate);
+    assert.equal(vs.progress[0].closed, true);
+  });
+}
 
 test('the message about a finished copy never holds a link', async (t) => {
+  onPlatform(t, 'win32');
   t.mock.timers.enable({ apis: ['setTimeout'] });
   save('[a](b).png');
 
@@ -400,7 +405,8 @@ test('the message about a folder with no pictures never holds a link', async () 
   assert.deepEqual(vs.infos, [`No pictures found in ${path.join(root, '[a] (b)')}`]);
 });
 
-test('refuses to copy a .webp picture', async () => {
+test('refuses to copy a .webp picture', async (t) => {
+  onPlatform(t, 'win32');
   save('a.WEBP');
 
   await follow('/copy/a.WEBP');
@@ -409,7 +415,8 @@ test('refuses to copy a .webp picture', async () => {
   assert.deepEqual(vs.copied, []);
 });
 
-test('reports a failed copy with what PowerShell wrote, or the error when it wrote nothing', async () => {
+test('reports a failed copy with what PowerShell wrote, or the error when it wrote nothing', async (t) => {
+  onPlatform(t, 'win32');
   save('a.png');
 
   vs.copyError = Object.assign(new Error('exit 1'), { stderr: 'clipboard busy\r\n' });

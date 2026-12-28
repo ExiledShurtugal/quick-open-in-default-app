@@ -41,10 +41,12 @@ A link in the chat of the Claude Code extension can act on a picture directly:
 | Link | What it does |
 |---|---|
 | `http://quick-open.invalid/open/<path>` | Opens the picture |
-| `http://quick-open.invalid/copy/<path>` | Copies the picture (Windows only, not `.webp`) |
+| `http://quick-open.invalid/copy/<path>` | Copies the picture (not `.webp`) |
 | `http://quick-open.invalid/folder/<path>` | Opens the folder the picture is in |
 
 `<path>` is the path of the picture inside your folder, with `/` between folders and `%20` for a space. Only pictures that exist inside your folder are accepted.
+
+On Linux, copying needs `wl-clipboard` (Wayland) or `xclip` (X11), and works only for PNG pictures.
 
 Claude does not write these links by itself. To get them, add something like this to your `CLAUDE.md`:
 
@@ -77,7 +79,7 @@ It does not update by itself. For a new version, do the same again.
 There is nothing to install and no build step.
 
 - **F5** opens a second VS Code window with the extension loaded and the links allowed.
-- `npm test` runs the tests. They open nothing on the screen and leave your clipboard alone. The one that really copies a picture runs only on Windows.
+- `npm test` runs the tests. They open nothing on the screen and leave your clipboard alone. Some of them really copy a picture: on a Mac they run only on GitHub, and on Linux only with `xvfb`, `xclip`, `sway` and `wl-clipboard` installed.
 
 On Linux, opening uses `xdg-open`.
 
