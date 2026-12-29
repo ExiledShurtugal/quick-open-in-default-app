@@ -1,8 +1,13 @@
 # Quick Open in Default App
 
+[![Tests](https://github.com/ExiledShurtugal/quick-open-in-default-app/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/ExiledShurtugal/quick-open-in-default-app/actions/workflows/test.yml)
+
 Opens pictures, and the folders they are in, outside VS Code: in the app your system uses for them.
 
-A screenshot in a VS Code tab is often too small to read, and attaching it somewhere means finding its folder first. This lets you find any picture under one folder you choose, starting with the folders changed last, and open it.
+A screenshot in a VS Code tab is often too small to read, and attaching it somewhere means finding its folder first. This gives you two quicker ways to get to it:
+
+- **A link in the Claude Code chat.** When Claude mentions a screenshot, click a link beside it to open the picture, copy it, or open its folder. The links need [some setup](#links-in-the-claude-chat).
+- **A list.** Find any picture under one folder you choose, starting with the folders changed last, and open it.
 
 ![The list, inside a folder: its path in the text box, and below it the folders and pictures it holds](docs/list.png)
 
